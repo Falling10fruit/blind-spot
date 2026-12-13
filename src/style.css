@@ -87,6 +87,8 @@ a { text-decoration: none; color: inherit; }
     display: block;
 }
 
+#yourMaps main { height: 100%; }
+
 #yourMaps #mainMap {
     height: 50%;
 }
