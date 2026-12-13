@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
@@ -25,22 +25,32 @@
         <section id="joinMap" class="mainStuff">
             <main>
                 <h2>Enter map code</h2>
-                <input type="text" maxlength="6">
+                <input id="mapCodeInput" type="text" maxlength="8" />
+                <input id="">
+                <button id="joinMapButton">Join the Map</button>
+                <h1 id="mapExistence"></h1>
             </main>
         </section>
 
         <section id="createMap" class="mainStuff">
             <main>
                 <p>Name</p>
-                <input type="text" />
+                <input type="text" id="map_name"/>
                 <p>Location</p>
-                <input id="search-input" type="text" placeholder="Search for a place or click the map..." />
+                <div id="search-container"></div>
                 <div id="map"></div>
                 <div class="coords">
                   Selected Coordinates: <span id="lat-lng">None</span>
                 </div>
+
+                <p>Password</p>
+                <input id="map_password" type="text" />
+                <input id="using_password" type="checkbox" /> <label>I'm not using a password</label>
+
+                <button id="createMapButton">Create map!</button>
+
+                <h1 id="code_display" style="user-select: text"></h1>
             </main>
-            <script src="create_map.js"></script>
         </section>
 
         <div class="loggedin">
@@ -51,6 +61,8 @@
         </nav>
         </div>
 
+        <script type="module" src="/src/join_map.js"></script>
+        <script type="module" src="/src/create_map.js"></script>
         <script type="module" src="/src/main.js"></script>
     </body>
 </html>

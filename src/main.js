@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getDoc, getFirestore, doc, setDoc } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBojd6jgCVy8WPvk0J67bWPiwFcGWSPNP4",
@@ -14,14 +14,22 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+const db = getFirestore(app); let user_ref;
 const provider = new GoogleAuthProvider();
 
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
   if (user) {
-    const uid = user.uid;
     document.documentElement.setAttribute('data-user', 'loggedin');
     if (window.location.hash != "yourMaps") window.location.hash = 'yourMaps';
+
+    user_ref = doc(db, "users", user.uid);
+    let user_snap = await getDoc(user_ref);
+    if (!user_snap.exists()) {
+      setDoc(user_ref, {
+        name: user.displayName,
+        saved_maps: []
+      });
+    }
   } else {
     document.documentElement.setAttribute('data-user', 'signedout');
     if (window.location.hash != "home") window.location.hash = 'home';
@@ -55,4 +63,4 @@ window.addEventListener('hashchange', renderPage);
 // Run on initial page load
 window.addEventListener('DOMContentLoaded', renderPage);
 
-export { auth, db }
+export { auth, db, user_ref }

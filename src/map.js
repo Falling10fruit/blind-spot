@@ -4,7 +4,7 @@ import { auth, db } from "./main";
 import { collection, getDoc } from "firebase/firestore"
 
 setOptions({
-  key: import.meta.env.GOOGLE_MAPS_API_KEY,
+  key: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
   v: 'weekly'
 });
 

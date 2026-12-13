@@ -105,3 +105,7 @@ a { text-decoration: none; color: inherit; }
     justify-content: center;
     align-items: center;
 }
+
+#createMap main {
+    padding: var(--spacing)
+}
