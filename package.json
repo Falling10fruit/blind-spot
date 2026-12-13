@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:watch": "concurrently \"tsc -b --watch\" \"vite build --watch\"",
     "preview": "vite preview"
   },
   "devDependencies": {
+    "concurrently": "^10.1.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
   },
