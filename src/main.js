@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from "firebase/auth";
 import { getDoc, getFirestore, doc, setDoc } from "firebase/firestore";
+import begin_listing from "./your_maps";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBojd6jgCVy8WPvk0J67bWPiwFcGWSPNP4",
@@ -30,6 +31,8 @@ onAuthStateChanged(auth, async (user) => {
         saved_maps: []
       });
     }
+
+    begin_listing();
   } else {
     document.documentElement.setAttribute('data-user', 'signedout');
     if (window.location.hash != "home") window.location.hash = 'home';

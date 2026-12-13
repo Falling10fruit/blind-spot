@@ -87,6 +87,12 @@ a { text-decoration: none; color: inherit; }
     display: block;
 }
 
+#yourMaps #mainMap {
+    height: 50%;
+}
+
+#yourMaps #mapList { overflow-y: auto; }
+
 #yourMaps .mapItem {
     padding: var(--spacing);
     background-color: rgba(0, 0, 0, 0);

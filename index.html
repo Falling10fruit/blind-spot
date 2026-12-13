@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <link rel="stylesheet" href="src/style.css">
-        <title>Blind Spot</title>
+        <title>MapSpot</title>
     </head>
     <body>
         <nav class="navbar">
@@ -18,7 +18,8 @@
 
         <section id="yourMaps" class="mainStuff">
             <main>
-                <div class="mapItem"><h2>Map Name →</h2></div>
+                <div id="mainMap"></div>
+                <div id="mapList"></div>
             </main>
         </section>
 
@@ -26,6 +27,7 @@
             <main>
                 <h2>Enter map code</h2>
                 <input id="mapCodeInput" type="text" maxlength="8" />
+                <p>password</p>
                 <input id="passwordInput" type="text">
                 <button id="joinMapButton">Join the Map</button>
                 <h1 id="mapExistence"></h1>
@@ -61,6 +63,7 @@
         </nav>
         </div>
 
+        <script type="module" src="/src/your_maps.js"></script>
         <script type="module" src="/src/join_map.js"></script>
         <script type="module" src="/src/create_map.js"></script>
         <script type="module" src="/src/main.js"></script>
