@@ -1,6 +1,6 @@
-import { onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from "firebase/auth";
+import { onAuthStateChanged, GoogleAuthProvider, getRedirectResult, signInWithPopup, signInWithRedirect, signOut } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
-import { auth, db } from "./firebase.js";
+import { auth, db, AUTH_DOMAIN } from "./firebase.js";
 import { startYourMaps, stopYourMaps } from "./your_maps.js";
 import { initCreateMap } from "./create_map.js";
 import { initJoinMap } from "./join_map.js";
@@ -23,12 +23,31 @@ const provider = new GoogleAuthProvider();
 let currentUser = null;
 let authResolved = false;
 
-const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-function login() {
-  (isLocal ? signInWithPopup(auth, provider) : signInWithRedirect(auth, provider)).catch((err) => {
-    if (err?.code !== "auth/popup-closed-by-user") toast("Sign-in failed. Try again.", { kind: "error" });
-  });
+// signInWithRedirect only works reliably when the page is served from the authDomain itself
+// (https://firebase.google.com/docs/auth/web/redirect-best-practices): browsers now partition the
+// third-party storage it relies on. Anywhere else (the .web.app URL, preview channels, localhost,
+// a LAN IP during dev) use a popup, falling back to redirect only if the popup is blocked.
+const redirectSafe = window.location.hostname === AUTH_DOMAIN;
+async function login() {
+  try {
+    if (redirectSafe) await signInWithRedirect(auth, provider);
+    else await signInWithPopup(auth, provider);
+  } catch (err) {
+    if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
+      return signInWithRedirect(auth, provider).catch(reportAuthError);
+    }
+    reportAuthError(err);
+  }
 }
+function reportAuthError(err) {
+  if (["auth/popup-closed-by-user", "auth/cancelled-popup-request"].includes(err?.code)) return;
+  console.error(err);
+  toast(err?.code === "auth/unauthorized-domain"
+    ? `This address (${window.location.hostname}) isn't an authorized sign-in domain. Add it in Firebase Console → Authentication → Settings.`
+    : "Sign-in failed. Try again.", { kind: "error" });
+}
+// Surfaces errors from a completed redirect (onAuthStateChanged handles the success case).
+getRedirectResult(auth).catch(reportAuthError);
 document.querySelectorAll("[data-action='login']").forEach((el) => (el.onclick = login));
 document.getElementById("signoutButton").onclick = () => signOut(auth);
 

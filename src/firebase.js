@@ -13,6 +13,7 @@ const firebaseConfig = {
   appId: "1:22209130170:web:4ce6cc9fa5c95b00ee5c83",
 };
 
+export const AUTH_DOMAIN = firebaseConfig.authDomain;
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 

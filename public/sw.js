@@ -37,12 +37,15 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Never touch Firebase reserved paths (/__/auth/handler, /__/auth/iframe, /__/firebase/init.json):
+  // intercepting them can break sign-in and would poison the cached app shell.
+  if (url.pathname.startsWith("/__/")) return;
 
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          if (res.ok && (url.pathname === "/" || url.pathname === "/index.html")) {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put("/index.html", copy));
           }
