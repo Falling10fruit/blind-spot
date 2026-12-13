@@ -11,6 +11,8 @@
     font-family: "Space Grotesk", sans-serif;
     user-select: none;
 
+    --spacing: 1em;
+
     --cobalt: #1673ff;
     --coffee: #3d2800;
     --tangerine: #ff7b02;
@@ -28,14 +30,15 @@
 body {
     height: 100vh;
     margin: 0;
+    background-color: var(--cream);
 
     display: flex;
     flex-direction: column;
 }
 
-#navbar {
-    --spacing: 1em;
+a { text-decoration: none; color: inherit; }
 
+.navbar {
     background-color: var(--cobalt);
     color: var(--cream);
     height: min(50px, 10vh);
@@ -44,7 +47,7 @@ body {
     align-items: center;
 }
 
-#navbar #icon_cont {
+.navbar #icon_cont {
     height: 50%;
     aspect-ratio: 5.43/1;
     overflow: hidden;
@@ -63,13 +66,17 @@ body {
     object-position: center
 }
 
-#navbar .navButton { margin: var(--spacing); }
+.navbar .navButton { margin: var(--spacing); }
 
-#navbar .navButton:hover {
+.navbar .navButton:hover {
     cursor: pointer;
     color: var(--ash);
     text-decoration: underline;
     text-decoration-color: var(--ash);
+}
+
+#navbarBottom {
+    justify-content: space-around;
 }
 
 .mainStuff {
@@ -78,4 +85,23 @@ body {
 }
 .mainStuff.active {
     display: block;
+}
+
+#yourMaps .mapItem {
+    padding: var(--spacing);
+    background-color: rgba(0, 0, 0, 0);
+    color: var(--ink);
+}
+#yourMaps .mapItem h2 { margin: 0; }
+
+#yourMaps .mapItem:hover {
+    background-color: var(--tangerine);
+    color: var(--ash);
+}
+
+#joinMap main {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
 }

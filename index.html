@@ -7,21 +7,50 @@
         <title>Blind Spot</title>
     </head>
     <body>
-        <nav id="navbar">
+        <nav class="navbar">
             <div id="icon_cont"></div>
 
             <div id="loginButton" class="navButton signedout">Login with Google</div>
-
-            <div id="mapButton" class="navButton loggedin">Map</div>
             <div id="signoutButton" class="navButton loggedin">Sign Out</div>
         </nav>
 
         <section id="home" class="mainStuff"></section>
-        <section id="dashboard" class="mainStuff">
+
+        <section id="yourMaps" class="mainStuff">
             <main>
-                You're signed in!
+                <div class="mapItem"><h2>Map Name →</h2></div>
             </main>
         </section>
+
+        <section id="joinMap" class="mainStuff">
+            <main>
+                <h2>Enter map code</h2>
+                <input type="text" maxlength="6">
+            </main>
+        </section>
+
+        <section id="createMap" class="mainStuff">
+            <main>
+                <p>Name</p>
+                <input type="text" />
+                <p>Location</p>
+                <input id="search-input" type="text" placeholder="Search for a place or click the map..." />
+                <div id="map"></div>
+                <div class="coords">
+                  Selected Coordinates: <span id="lat-lng">None</span>
+                </div>
+            </main>
+            <script src="create_map.js"></script>
+        </section>
+
+        <div class="loggedin">
+        <nav class="navbar" id="navbarBottom">
+            <a href="#yourMaps"><div class="navButton">Your Maps</div></a>
+            <a href="#joinMap"><div class="navButton">Join Map</div></a>
+            <a href="#createMap"><div class="navButton">Create Map</div></a>
+        </nav>
+        </div>
+
         <script type="module" src="/src/main.js"></script>
     </body>
 </html>

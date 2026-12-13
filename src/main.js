@@ -1,10 +1,7 @@
-// Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from "firebase/auth";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
 
-// Your web app's Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyBojd6jgCVy8WPvk0J67bWPiwFcGWSPNP4",
   authDomain: "blind-spot-33a21.firebaseapp.com",
@@ -17,17 +14,17 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
 
 onAuthStateChanged(auth, (user) => {
-  console.log(user);
   if (user) {
     const uid = user.uid;
     document.documentElement.setAttribute('data-user', 'loggedin');
-    window.location.hash = 'dashboard';
+    if (window.location.hash != "yourMaps") window.location.hash = 'yourMaps';
   } else {
     document.documentElement.setAttribute('data-user', 'signedout');
-    window.location.hash = 'home';
+    if (window.location.hash != "home") window.location.hash = 'home';
   }
 });
 
@@ -48,7 +45,7 @@ function renderPage() {
   // Default to 'home' if there is no hash
   const pageId = window.location.hash.replace('#', '') || 'home';
 
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.mainStuff').forEach(p => p.classList.remove('active'));
   const target = document.getElementById(pageId);
   if (target) target.classList.add('active');
 }
@@ -57,3 +54,5 @@ function renderPage() {
 window.addEventListener('hashchange', renderPage);
 // Run on initial page load
 window.addEventListener('DOMContentLoaded', renderPage);
+
+export { auth, db }
