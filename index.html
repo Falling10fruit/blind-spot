@@ -7,9 +7,21 @@
         <title>Blind Spot</title>
     </head>
     <body>
-        <nav id="navbar"><div id="icon_cont"></div></nav>
+        <nav id="navbar">
+            <div id="icon_cont"></div>
+
+            <div id="loginButton" class="navButton signedout">Login with Google</div>
+
+            <div id="mapButton" class="navButton loggedin">Map</div>
+            <div id="signoutButton" class="navButton loggedin">Sign Out</div>
+        </nav>
 
         <section id="home" class="mainStuff"></section>
-        <script type="module" src="/src/main.ts"></script>
+        <section id="dashboard" class="mainStuff">
+            <main>
+                You're signed in!
+            </main>
+        </section>
+        <script type="module" src="/src/main.js"></script>
     </body>
 </html>

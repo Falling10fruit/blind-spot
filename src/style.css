@@ -1,5 +1,16 @@
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('./assets/SpaceGrotesk-VariableFont_wght.ttf') format('truetype');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
     box-sizing: border-box;
+    font-family: "Space Grotesk", sans-serif;
+    user-select: none;
+
     --cobalt: #1673ff;
     --coffee: #3d2800;
     --tangerine: #ff7b02;
@@ -10,8 +21,8 @@
 }
 
 :root[data-user="signedout"] .signedout { display: block; }
-:root[data-user="signedout"] .loggedin { display: hidden; }
-:root[data-user="loggedin"] .signedout { display: hidden; }
+:root[data-user="signedout"] .loggedin { display: none; }
+:root[data-user="loggedin"] .signedout { display: none; }
 :root[data-user="loggedin"] .loggedin { display: block; }
 
 body {
@@ -23,20 +34,23 @@ body {
 }
 
 #navbar {
+    --spacing: 1em;
+
     background-color: var(--cobalt);
     color: var(--cream);
     height: min(50px, 10vh);
-    padding: 5px;
 
     display: flex;
     align-items: center;
 }
 
 #navbar #icon_cont {
-    height: 80%;
+    height: 50%;
     aspect-ratio: 5.43/1;
     overflow: hidden;
     background-color: var(--cream); /* Set any color here */
+    margin: var(--spacing);
+    margin-right: auto;
 
     -webkit-mask: url("assets/logo.svg") no-repeat center / contain;
     mask: url("assets/logo.svg") no-repeat center / contain;
@@ -49,6 +63,19 @@ body {
     object-position: center
 }
 
+#navbar .navButton { margin: var(--spacing); }
+
+#navbar .navButton:hover {
+    cursor: pointer;
+    color: var(--ash);
+    text-decoration: underline;
+    text-decoration-color: var(--ash);
+}
+
 .mainStuff {
     flex: 1;
+    display: none;
+}
+.mainStuff.active {
+    display: block;
 }
