@@ -24,34 +24,78 @@
         </section>
 
         <section id="joinMap" class="mainStuff">
-            <main>
-                <h2>Enter map code</h2>
-                <input id="mapCodeInput" type="text" maxlength="8" />
-                <p>password</p>
-                <input id="passwordInput" type="text">
-                <button id="joinMapButton">Join the Map</button>
-                <h1 id="mapExistence"></h1>
+            <main class="panel">
+                <header class="panelHead">
+                    <span class="eyebrow">Join a map</span>
+                    <h2>Got a code?<br />Hop in.</h2>
+                    <p class="lede">Ask the map's owner for its 8-character code.</p>
+                </header>
+
+                <form id="joinForm" class="card" autocomplete="off">
+                    <div class="field">
+                        <label for="mapCodeInput">Map code</label>
+                        <input id="mapCodeInput" class="codeInput" type="text" maxlength="8"
+                               placeholder="ABCD1234" spellcheck="false" autocapitalize="characters" required />
+                    </div>
+
+                    <div class="field">
+                        <label for="passwordInput">Password <span class="hint">(if the map has one)</span></label>
+                        <input id="passwordInput" type="password" placeholder="Leave blank if none" />
+                    </div>
+
+                    <button id="joinMapButton" class="primaryButton" type="submit">Join the map <span aria-hidden="true">→</span></button>
+                    <p id="mapExistence" class="formMessage" role="alert" aria-live="polite"></p>
+                </form>
             </main>
         </section>
 
         <section id="createMap" class="mainStuff">
-            <main>
-                <p>Name</p>
-                <input type="text" id="map_name"/>
-                <p>Location</p>
-                <div id="search-container"></div>
-                <div id="map"></div>
-                <div class="coords">
-                  Selected Coordinates: <span id="lat-lng">None</span>
+            <main class="panel">
+                <header class="panelHead">
+                    <span class="eyebrow">Create a map</span>
+                    <h2>Start a new spot.</h2>
+                    <p class="lede">Name it, pin it, share the code.</p>
+                </header>
+
+                <div class="card">
+                    <div class="field">
+                        <label for="map_name"><span class="step">1</span> Name</label>
+                        <input type="text" id="map_name" placeholder="DKI Jakarta" />
+                    </div>
+
+                    <div class="field">
+                        <label><span class="step">2</span> Location</label>
+                        <div id="search-container"></div>
+                        <div id="map"></div>
+                        <div class="coords">
+                            <span class="coordsLabel">Pinned at</span>
+                            <span id="lat-lng">None</span>
+                        </div>
+                        <p class="hint">Search, click the map, or drag the pin.</p>
+                    </div>
+
+                    <div class="field">
+                        <label for="map_password"><span class="step">3</span> Password</label>
+                        <input id="map_password" type="text" placeholder="Choose a password" />
+                        <label class="toggle" for="using_password">
+                            <input id="using_password" type="checkbox" />
+                            <span class="toggleTrack"><span class="toggleThumb"></span></span>
+                            <span>I'm not using a password</span>
+                        </label>
+                    </div>
+
+                    <button id="createMapButton" class="primaryButton" type="button">Create map <span aria-hidden="true">+</span></button>
+                    <p id="createMessage" class="formMessage" role="alert" aria-live="polite"></p>
+
+                    <div id="codeResult" class="codeResult" hidden>
+                        <span class="eyebrow">Your map code</span>
+                        <h1 id="code_display" style="user-select: text"></h1>
+                        <div class="resultActions">
+                            <button id="copyCodeButton" class="secondaryButton" type="button">Copy code</button>
+                            <a id="goToMaps" class="secondaryButton" href="#yourMaps">Go to your maps</a>
+                        </div>
+                    </div>
                 </div>
-
-                <p>Password</p>
-                <input id="map_password" type="text" />
-                <input id="using_password" type="checkbox" /> <label>I'm not using a password</label>
-
-                <button id="createMapButton">Create map!</button>
-
-                <h1 id="code_display" style="user-select: text"></h1>
             </main>
         </section>
 

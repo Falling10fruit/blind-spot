@@ -98,17 +98,60 @@ const password_check = document.getElementById("using_password");
 import { doc, setDoc, collection, updateDoc, arrayUnion } from "firebase/firestore";
 import { db, user_ref } from "./main";
 
-document.getElementById("createMapButton").onclick = () => {
+const create_button = document.getElementById("createMapButton");
+const create_msg = document.getElementById("createMessage");
+const code_result = document.getElementById("codeResult");
+const copy_button = document.getElementById("copyCodeButton");
+
+// Disable the password field when "not using a password" is on
+function syncPasswordField() {
+  password_input.disabled = password_check.checked;
+  if (password_check.checked) password_input.value = "";
+}
+password_check.addEventListener("change", syncPasswordField);
+syncPasswordField();
+
+create_button.onclick = async () => {
+  create_msg.className = "formMessage";
+  if (!name_input.value.trim()) {
+    create_msg.textContent = "Give your map a name first.";
+    create_msg.classList.add("error");
+    return;
+  }
+  if (!password_check.checked && !password_input.value) {
+    create_msg.textContent = "Enter a password, or switch on \"not using a password\".";
+    create_msg.classList.add("error");
+    return;
+  }
+
+  create_button.disabled = true;
   const code = generate_code();
   const is_using_password = password_check.checked;
-  setDoc(doc(db, "maps", code), {
-    name: name_input.value,
-    uses_password: !is_using_password,
-    password: password_input.value
-  });
+  try {
+    await setDoc(doc(db, "maps", code), {
+      name: name_input.value.trim(),
+      uses_password: !is_using_password,
+      password: password_input.value
+    });
+    await updateDoc(user_ref, { saved_maps: arrayUnion(code) });
 
-  updateDoc(user_ref, { saved_maps: arrayUnion(code) });
+    create_msg.textContent = "";
+    document.getElementById("code_display").innerText = code;
+    code_result.hidden = false;
+    code_result.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (err) {
+    console.error(err);
+    create_msg.textContent = "Couldn't create the map. Try again.";
+    create_msg.classList.add("error");
+  } finally {
+    create_button.disabled = false;
+  }
+};
 
-  document.getElementById("code_display").innerText = `The code is ${code}`;
-  window.location.hash = 'yourMaps';
-}
+copy_button.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("code_display").innerText);
+    copy_button.textContent = "Copied!";
+    setTimeout(() => (copy_button.textContent = "Copy code"), 1500);
+  } catch { /* clipboard unavailable */ }
+};
