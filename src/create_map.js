@@ -1,157 +1,210 @@
-import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
+import { doc, getDoc, setDoc, GeoPoint, serverTimestamp } from "firebase/firestore";
+import { auth, db } from "./firebase.js";
+import { importLibrary, MAP_ID, latLngOf } from "./gmaps.js";
+import { DEFAULT_ALERT_RADIUS, geoErrorMessage, getCurrentPosition, randomToken } from "./ui.js";
 
-// Thanks gemini
-let map;
-let marker;
+const MAP_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const DEFAULT_CENTER = { lat: -6.2088, lng: 106.8456 }; // Jakarta
+const DEFAULT_ZOOM = 13;
 
-setOptions({
-  key: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
-  v: 'weekly'
-});
-initMap();
+const $ = (id) => document.getElementById(id);
+const form = $("createForm");
+const titleInput = $("map_title");
+const descInput = $("map_description");
+const regionInput = $("map_region");
+const latInput = $("lat_input");
+const lngInput = $("lng_input");
+const zoomOut = $("zoom_display");
+const radiusInput = $("alert_radius");
+const locateButton = $("useMyLocation");
+const pickerStatus = $("pickerStatus");
+const createButton = $("createMapButton");
+const createMsg = $("createMessage");
 
-async function initMap() {
-  // 1. Import required modern libraries
-  const { Map } = await importLibrary("maps");
-  const { AdvancedMarkerElement } = await importLibrary("marker");
-  const { PlaceAutocompleteElement } = await importLibrary("places");
+const state = { ...DEFAULT_CENTER, zoom: DEFAULT_ZOOM };
+let map = null;
+let marker = null;
+let started = false;
 
-  const defaultCenter = { lat: -6.2088, lng: 106.8456 }; // Jakarta
+export function initCreateMap() {
+  if (started) return;
+  started = true;
+  writeInputs();
+  buildPicker().catch((err) => {
+    console.error(err);
+    setPickerStatus("The map couldn't load. You can still type coordinates below.", "error");
+  });
+}
 
-  // 2. Initialize the map (mapId is required for AdvancedMarkerElement)
-  map = new Map(document.getElementById("map"), {
-    center: defaultCenter,
-    zoom: 13,
-    mapId: "DEMO_MAP_ID",
+async function buildPicker() {
+  const [{ Map }, { AdvancedMarkerElement }] = await Promise.all([importLibrary("maps"), importLibrary("marker")]);
+
+  map = new Map($("map"), {
+    center: { lat: state.lat, lng: state.lng },
+    zoom: state.zoom,
+    mapId: MAP_ID,
+    gestureHandling: "cooperative",
+    clickableIcons: false,
+    streetViewControl: false,
+    mapTypeControl: false,
+    fullscreenControl: false,
   });
 
-  // 3. Create a draggable marker
   marker = new AdvancedMarkerElement({
-    map: map,
-    position: defaultCenter,
+    map,
+    position: { lat: state.lat, lng: state.lng },
     gmpDraggable: true,
-    title: "Drag me or click anywhere on the map",
+    title: "Map opens here: click the map or drag the pin",
   });
 
-  updateCoordinates(defaultCenter);
-
-  // 4. Listen for map clicks to move the marker
-  map.addListener("gmp-click", (event) => {
-    const clickedLocation = event.latLng;
-    marker.position = clickedLocation;
-    map.panTo(clickedLocation);
-    updateCoordinates(clickedLocation.toJSON());
+  map.addListener("click", (e) => {
+    if (!e.latLng) return;
+    e.stop?.();
+    setLocation(e.latLng.lat(), e.latLng.lng(), { pan: true });
   });
 
-  // 5. Listen for marker drag end
-  marker.addListener("gmp-dragend", () => {
-    const newPosition = marker.position;
-    updateCoordinates({ lat: newPosition.lat, lng: newPosition.lng });
+  marker.addEventListener("gmp-dragend", () => {
+    const p = latLngOf(marker.position);
+    if (p) setLocation(p.lat, p.lng);
   });
 
-  // 6. Set up Places Autocomplete on the search input
-  const container = document.getElementById("search-container");
-  const placeAutocomplete = new PlaceAutocompleteElement();
-  container.appendChild(placeAutocomplete);
-
-  placeAutocomplete.addEventListener("gmp-select", async ({ placePrediction }) => {
-    const place = placePrediction.toPlace();
-
-    // Fetch the new Place class equivalents of geometry, name, and formatted_address
-    await place.fetchFields({
-      fields: ["location", "displayName", "formattedAddress"],
-    });
-
-    if (!place.location) return;
-
-    const location = place.location;
-    map.setCenter(location);
-    map.setZoom(16);
-    marker.position = location;
-    updateCoordinates(location.toJSON());
+  map.addListener("zoom_changed", () => {
+    const z = map.getZoom();
+    if (Number.isFinite(z)) {
+      state.zoom = z;
+      zoomOut.textContent = String(Math.round(z));
+    }
   });
-}
 
-let coords_recorded = {lat: -6.2088, lng: 106.8456}
-
-// Helper to display/store the chosen latitude and longitude
-function updateCoordinates(coords) {
-  document.getElementById("lat-lng").textContent =
-    `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`;
-
-  coords_recorded = coords;
-}
-
-function generate_code() {
-  const chars = 'QWERTYUIOPASDFGHJKLZXCVBNM1234567890';
-  let final_code = '';
-  for (let i = 0; i < 8; i++) {
-    final_code += chars[Math.floor(Math.random() * 36)];
-  }
-  return final_code;
-}
-
-const name_input = document.getElementById("map_name");
-const password_input = document.getElementById("map_password");
-const password_check = document.getElementById("using_password");
-
-import { doc, setDoc, collection, updateDoc, arrayUnion } from "firebase/firestore";
-import { db, user_ref } from "./main";
-
-const create_button = document.getElementById("createMapButton");
-const create_msg = document.getElementById("createMessage");
-const code_result = document.getElementById("codeResult");
-const copy_button = document.getElementById("copyCodeButton");
-
-// Disable the password field when "not using a password" is on
-function syncPasswordField() {
-  password_input.disabled = password_check.checked;
-  if (password_check.checked) password_input.value = "";
-}
-password_check.addEventListener("change", syncPasswordField);
-syncPasswordField();
-
-create_button.onclick = async () => {
-  create_msg.className = "formMessage";
-  if (!name_input.value.trim()) {
-    create_msg.textContent = "Give your map a name first.";
-    create_msg.classList.add("error");
-    return;
-  }
-  if (!password_check.checked && !password_input.value) {
-    create_msg.textContent = "Enter a password, or switch on \"not using a password\".";
-    create_msg.classList.add("error");
-    return;
-  }
-
-  create_button.disabled = true;
-  const code = generate_code();
-  const is_using_password = password_check.checked;
+  // Optional place search; failure (e.g. Places API not enabled) shouldn't block the picker.
   try {
-    await setDoc(doc(db, "maps", code), {
-      name: name_input.value.trim(),
-      uses_password: !is_using_password,
-      password: password_input.value
+    const { PlaceAutocompleteElement } = await importLibrary("places");
+    const search = new PlaceAutocompleteElement();
+    $("search-container").replaceChildren(search);
+    search.addEventListener("gmp-select", async ({ placePrediction }) => {
+      const place = placePrediction.toPlace();
+      await place.fetchFields({ fields: ["location", "displayName", "formattedAddress"] });
+      if (!place.location) return;
+      const p = latLngOf(place.location);
+      map.setZoom(15);
+      setLocation(p.lat, p.lng, { pan: true });
+      if (!regionInput.value.trim() && place.displayName) regionInput.value = place.displayName;
     });
-    await updateDoc(user_ref, { saved_maps: arrayUnion(code) });
+  } catch (err) {
+    console.warn("Places search unavailable:", err);
+    $("search-container").hidden = true;
+  }
+}
 
-    create_msg.textContent = "";
-    document.getElementById("code_display").innerText = code;
-    code_result.hidden = false;
-    code_result.scrollIntoView({ behavior: "smooth", block: "nearest" });
+function validLatLng(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+}
+
+function writeInputs() {
+  latInput.value = state.lat.toFixed(6);
+  lngInput.value = state.lng.toFixed(6);
+  zoomOut.textContent = String(Math.round(state.zoom));
+}
+
+function setLocation(lat, lng, { pan = false, fromInput = false } = {}) {
+  if (!validLatLng(lat, lng)) return;
+  state.lat = lat;
+  state.lng = lng;
+  if (!fromInput) writeInputs();
+  if (marker) marker.position = { lat, lng };
+  if (map && pan) map.panTo({ lat, lng });
+  setPickerStatus("");
+}
+
+function onCoordInput() {
+  const lat = parseFloat(latInput.value);
+  const lng = parseFloat(lngInput.value);
+  const ok = validLatLng(lat, lng);
+  latInput.toggleAttribute("aria-invalid", !ok);
+  lngInput.toggleAttribute("aria-invalid", !ok);
+  if (ok) setLocation(lat, lng, { pan: true, fromInput: true });
+}
+latInput.addEventListener("input", onCoordInput);
+lngInput.addEventListener("input", onCoordInput);
+
+locateButton.addEventListener("click", async () => {
+  locateButton.disabled = true;
+  setPickerStatus("Finding your location…");
+  try {
+    const pos = await getCurrentPosition();
+    if (map) map.setZoom(Math.max(state.zoom, 15));
+    setLocation(pos.coords.latitude, pos.coords.longitude, { pan: true });
+    setPickerStatus(`Centered on you (±${Math.round(pos.coords.accuracy)} m).`, "ok");
+  } catch (err) {
+    setPickerStatus(geoErrorMessage(err), "error");
+  } finally {
+    locateButton.disabled = false;
+  }
+});
+
+function setPickerStatus(text, kind = "") {
+  pickerStatus.textContent = text;
+  pickerStatus.className = "hint" + (kind ? ` ${kind}` : "");
+}
+
+function showMessage(text, kind = "") {
+  createMsg.textContent = text;
+  createMsg.className = "formMessage" + (kind ? ` ${kind}` : "");
+}
+
+async function uniqueMapCode() {
+  for (let i = 0; i < 6; i++) {
+    const code = randomToken(8, MAP_CODE_ALPHABET);
+    if (!(await getDoc(doc(db, "maps", code))).exists()) return code;
+  }
+  throw new Error("Couldn't allocate a map code.");
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const user = auth.currentUser;
+  if (!user) return showMessage("Sign in to create a map.", "error");
+
+  const title = titleInput.value.trim();
+  const description = descInput.value.trim();
+  const regionLabel = regionInput.value.trim();
+  const radius = Number(radiusInput.value);
+  const lat = parseFloat(latInput.value);
+  const lng = parseFloat(lngInput.value);
+
+  if (!title) {
+    titleInput.focus();
+    return showMessage("Give your map a title first.", "error");
+  }
+  if (!validLatLng(lat, lng)) return showMessage("Pick a valid location (latitude −90…90, longitude −180…180).", "error");
+  if (!Number.isFinite(radius) || radius < 10 || radius > 5000) return showMessage("Alert radius must be between 10 and 5000 m.", "error");
+
+  createButton.disabled = true;
+  showMessage("Creating your map…");
+  try {
+    const code = await uniqueMapCode();
+    const zoom = Math.min(22, Math.max(1, Math.round(map?.getZoom() ?? state.zoom)));
+    await setDoc(doc(db, "maps", code), {
+      title,
+      description,
+      ...(regionLabel ? { regionLabel } : {}),
+      initialCenter: new GeoPoint(lat, lng),
+      initialZoom: zoom,
+      defaultAlertRadiusMeters: radius,
+      createdBy: user.uid,
+      createdAt: serverTimestamp(),
+      verifierUids: [user.uid],
+      memberUids: [user.uid],
+    });
+    form.reset();
+    radiusInput.value = String(DEFAULT_ALERT_RADIUS);
+    writeInputs();
+    showMessage("");
+    window.location.hash = `#map/${code}`;
   } catch (err) {
     console.error(err);
-    create_msg.textContent = "Couldn't create the map. Try again.";
-    create_msg.classList.add("error");
+    showMessage(err?.code === "unavailable" ? "You're offline. Creating a map needs a connection." : "Couldn't create the map. Try again.", "error");
   } finally {
-    create_button.disabled = false;
+    createButton.disabled = false;
   }
-};
-
-copy_button.onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(document.getElementById("code_display").innerText);
-    copy_button.textContent = "Copied!";
-    setTimeout(() => (copy_button.textContent = "Copy code"), 1500);
-  } catch { /* clipboard unavailable */ }
-};
+});

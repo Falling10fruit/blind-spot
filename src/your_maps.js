@@ -1,62 +1,77 @@
-import { documentId, onSnapshot, query, where, collection } from "firebase/firestore";
-import { db, user_ref } from "./main";
+import { collection, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import { db } from "./firebase.js";
+import { esc, timeAgo } from "./ui.js";
 
 const list = document.getElementById("mapList");
+let unsub = null;
 
-let map_ref;
+export function startYourMaps(user) {
+  stopYourMaps();
+  list.innerHTML = `<p class="emptyState">Loading your maps…</p>`;
 
-let old_list = [];
-let unsub = () => { };
-export default function begin_listing() {
-  onSnapshot(user_ref, (snap) => {
-    const data = snap.data();
-    if (data.saved_maps != old_list) {
-      unsub();
-      old_list = data.saved_maps;
-  
-      console.log(old_list)
-      unsub = onSnapshot(query(
-        collection(db, "maps"), where(documentId(), "in", old_list)
-      ), (snap) => {
-        list.replaceChildren()
-  
-        snap.forEach(generate_item)
-      });
-    }
-  });
+  const base = collection(db, "maps");
+  const mine = where("memberUids", "array-contains", user.uid);
+
+  const subscribe = (q, allowFallback) =>
+    onSnapshot(
+      q,
+      (snap) => render(snap.docs, user),
+      (err) => {
+        // Composite index not deployed yet → fall back to an unordered query (sorted client-side).
+        if (allowFallback && err.code === "failed-precondition") {
+          console.warn("maps(memberUids, createdAt) index missing; run `firebase deploy --only firestore:indexes`.");
+          unsub = subscribe(query(base, mine), false);
+          return;
+        }
+        console.error(err);
+        list.innerHTML = `<p class="emptyState error">Couldn't load your maps. Check your connection.</p>`;
+      }
+    );
+
+  unsub = subscribe(query(base, mine, orderBy("createdAt", "desc")), true);
 }
 
-function generate_item(doc) {
-  const data = doc.data();
-
-  const template = document.createElement("div");
-  template.setAttribute("class", "mapItem")
-  template.innerHTML = `<h2>${data.name} →</h2>`
-  list.appendChild(template);
-  template.onclick = () => {
-    map_ref = doc.ref;
-  };
+export function stopYourMaps() {
+  if (unsub) unsub();
+  unsub = null;
 }
 
-const map = document.getElementById("mainMap");
-
-// props to gemini
-map.addListener('gmp-click', async (event) => {
-  const lat = event.latLng.lat();
-  const lng = event.latLng.lng();
-
-  // Optional: Ask the user for a label (cancel aborts creating the pin)
-  const title = prompt('Enter a title for this marker:');
-  if (!title) return;
-
-  try {
-    await addDoc(collection(db, 'locations'), {
-      title,
-      location: new GeoPoint(lat, lng),
-      last_updated: new Date(),
-      confirmed: false
-    });
-  } catch (err) {
-    console.error('Error saving marker to Firestore:', err);
+function render(docs, user) {
+  if (!docs.length) {
+    list.innerHTML = `
+      <div class="emptyState card">
+        <h3>No maps yet</h3>
+        <p>Create a map for your area, or join one with a code from its creator.</p>
+        <div class="resultActions">
+          <a class="primaryButton" href="#createMap">Create a map</a>
+          <a class="secondaryButton" href="#joinMap">Join a map</a>
+        </div>
+      </div>`;
+    return;
   }
-});
+
+  const sorted = [...docs].sort((a, b) => (b.data().createdAt?.toMillis?.() ?? Infinity) - (a.data().createdAt?.toMillis?.() ?? Infinity));
+  list.replaceChildren(...sorted.map((d) => item(d, user)));
+}
+
+function item(snap, user) {
+  const data = snap.data();
+  const role =
+    data.createdBy === user.uid ? "Creator" : (data.verifierUids || []).includes(user.uid) ? "Verifier" : "Member";
+  const a = document.createElement("a");
+  a.className = "mapItem";
+  a.href = `#map/${snap.id}`;
+  a.innerHTML = `
+    <div class="mapItemMain">
+      <h3>${esc(data.title || data.name || "Untitled map")}</h3>
+      ${data.regionLabel ? `<p class="mapItemRegion">${esc(data.regionLabel)}</p>` : ""}
+      ${data.description ? `<p class="mapItemDesc">${esc(data.description)}</p>` : ""}
+    </div>
+    <div class="mapItemMeta">
+      <span class="badge ${role.toLowerCase()}">${role}</span>
+      <span class="mapItemCode">${esc(snap.id)}</span>
+      <span class="hint">${data.createdAt ? `Created ${esc(timeAgo(data.createdAt))}` : "Syncing…"}</span>
+    </div>
+    <span class="mapItemArrow" aria-hidden="true">→</span>`;
+  return a;
+}

@@ -1,0 +1,27 @@
+{
+  "name": "MapSpot",
+  "short_name": "MapSpot",
+  "description": "After the headlines: community reporting and verification of unexploded ordnance, landmines and explosive hazards.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#1673ff",
+  "background_color": "#fbf5e7",
+  "categories": ["utilities", "navigation"],
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

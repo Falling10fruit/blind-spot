@@ -1,18 +1,205 @@
-rules_version='2'
+rules_version = '2';
+
+// MapSpot security rules.
+//
+// Data model
+//   users/{uid}                              private profile (owner only)
+//   maps/{mapId}                             mapId = 8-char share code [A-Z0-9]
+//   maps/{mapId}/reports/{reportId}          hazard reports
+//   maps/{mapId}/invites/{inviteCode}        verifier invites (code = doc id, 10-12 alphanumeric)
+//   maps/{mapId}/redemptions/{uid}           one record per redeemed invite; ties the invite
+//                                            usedCount increment to the verifierUids change
+//
+// Invite redemption is a single transaction that, together:
+//   1. increments invites/{code}.usedCount by exactly 1
+//   2. creates redemptions/{uid} = { inviteCode, redeemedAt }
+//   3. arrayUnion(uid) into maps/{mapId}.verifierUids (and memberUids)
+// Each write's rule checks the others with getAfter/existsAfter, so none can be done alone.
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      // This rule allows anyone with your database reference to view, edit,
-      // and delete all data in your database. It is useful for getting
-      // started, but it is configured to expire after 30 days because it
-      // leaves your app open to attackers. At that time, all client
-      // requests to your database will be denied.
-      //
-      // Make sure to write security rules for your app before that time, or
-      // else all client requests to your database will be denied until you
-      // update your rules.
-      allow read, write: if request.time < timestamp.date(2027, 1, 12);
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function changedKeys() { return incoming().diff(existing()).affectedKeys(); }
+
+    function mapPath(mapId) { return /databases/$(database)/documents/maps/$(mapId); }
+    function invitePath(mapId, code) { return /databases/$(database)/documents/maps/$(mapId)/invites/$(code); }
+    function redemptionPath(mapId, userId) { return /databases/$(database)/documents/maps/$(mapId)/redemptions/$(userId); }
+
+    function isVerifier(mapId) {
+      return signedIn() && uid() in get(mapPath(mapId)).data.verifierUids;
+    }
+    function canManageInvites(mapId) {
+      let m = get(mapPath(mapId)).data;
+      return signedIn() && (uid() in m.verifierUids || uid() == m.createdBy);
+    }
+
+    // `after` equals `before` plus (at most) the caller's own uid, with no duplicates added.
+    function addsOnlySelf(before, after) {
+      return after is list
+        && after.size() <= before.size() + 1
+        && after.toSet() == before.toSet().union([uid()].toSet());
+    }
+
+    function isNullableString(v, maxLen) {
+      return v == null || (v is string && v.size() <= maxLen);
+    }
+
+    // ---------- users ----------
+    match /users/{userId} {
+      allow read, delete: if signedIn() && uid() == userId;
+      allow create, update: if signedIn() && uid() == userId
+        && incoming().keys().hasOnly(['name', 'updatedAt'])
+        && isNullableString(incoming().get('name', null), 200);
+    }
+
+    // ---------- maps ----------
+    function validNewMap(mapId) {
+      let d = incoming();
+      return mapId.matches('^[A-Z0-9]{8}$')
+        && d.keys().hasAll(['title', 'description', 'initialCenter', 'initialZoom', 'defaultAlertRadiusMeters',
+                            'createdBy', 'createdAt', 'verifierUids', 'memberUids'])
+        && d.keys().hasOnly(['title', 'description', 'regionLabel', 'initialCenter', 'initialZoom',
+                             'defaultAlertRadiusMeters', 'createdBy', 'createdAt', 'verifierUids', 'memberUids'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+        && d.description is string && d.description.size() <= 2000
+        && (!('regionLabel' in d) || (d.regionLabel is string && d.regionLabel.size() <= 120))
+        && d.initialCenter is latlng
+        && d.initialZoom is number && d.initialZoom >= 1 && d.initialZoom <= 22
+        && d.defaultAlertRadiusMeters is number
+        && d.defaultAlertRadiusMeters >= 10 && d.defaultAlertRadiusMeters <= 5000
+        && d.createdBy == uid()
+        && d.createdAt == request.time
+        && d.verifierUids == [uid()]
+        && d.memberUids == [uid()];
+    }
+
+    // A signed-in user adds themself to memberUids and nothing else.
+    function isJoin() {
+      return changedKeys().hasOnly(['memberUids'])
+        && addsOnlySelf(existing().memberUids, incoming().memberUids);
+    }
+
+    // A signed-in user adds themself to verifierUids (and memberUids) in the same
+    // transaction that creates their redemption record (which validates the invite).
+    function isInviteRedemption(mapId) {
+      return changedKeys().hasOnly(['verifierUids', 'memberUids'])
+        && !(uid() in existing().verifierUids)
+        && addsOnlySelf(existing().verifierUids, incoming().verifierUids)
+        && uid() in incoming().verifierUids
+        && addsOnlySelf(existing().memberUids, incoming().memberUids)
+        && !exists(redemptionPath(mapId, uid()))
+        && existsAfter(redemptionPath(mapId, uid()));
+    }
+
+    match /maps/{mapId} {
+      // Knowing the map code is what grants access to it (like an unlisted link).
+      allow get: if signedIn();
+      // Listing is only possible for maps the caller belongs to
+      // (queries must filter with where('memberUids', 'array-contains', uid)).
+      allow list: if signedIn() && uid() in resource.data.memberUids;
+      allow create: if signedIn() && validNewMap(mapId);
+      allow update: if signedIn() && (isJoin() || isInviteRedemption(mapId));
+      allow delete: if false;
+
+      // ---------- reports ----------
+      function validNewReport() {
+        let d = incoming();
+        return d.keys().hasAll(['location', 'hazardType', 'description', 'dangerRadiusMeters', 'status',
+                                'reportedBy', 'reportedAt', 'verifiedBy', 'verifiedAt', 'verifierNote'])
+          && d.keys().hasOnly(['location', 'hazardType', 'description', 'dangerRadiusMeters', 'status',
+                               'reportedBy', 'reportedAt', 'verifiedBy', 'verifiedAt', 'verifierNote'])
+          && d.location is latlng
+          && d.hazardType in ['uxo', 'landmine', 'cluster_munition', 'tripwire', 'other']
+          && d.description is string && d.description.size() <= 1000
+          && d.dangerRadiusMeters is number && d.dangerRadiusMeters >= 5 && d.dangerRadiusMeters <= 5000
+          && d.status == 'unverified'
+          && d.verifiedBy == null
+          && d.verifiedAt == null
+          && d.verifierNote == null
+          && d.reportedBy == uid()
+          && d.reportedAt == request.time;
+      }
+
+      function validVerification() {
+        let d = incoming();
+        return changedKeys().hasOnly(['status', 'verifiedBy', 'verifiedAt', 'verifierNote'])
+          && d.status in ['unverified', 'verified', 'cleared']
+          && d.verifiedBy == uid()
+          && d.verifiedAt == request.time
+          && isNullableString(d.verifierNote, 1000);
+      }
+
+      match /reports/{reportId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && exists(mapPath(mapId)) && validNewReport();
+        // Status changes are strictly limited to the map's verifiers.
+        allow update: if signedIn() && uid() in get(mapPath(mapId)).data.verifierUids && validVerification();
+        // Verifiers may remove spam / duplicates.
+        allow delete: if isVerifier(mapId);
+      }
+
+      // ---------- invites ----------
+      function validNewInvite(code) {
+        let d = incoming();
+        return code.matches('^[A-Za-z0-9]{10,12}$')
+          && d.keys().hasAll(['code', 'label', 'createdBy', 'createdAt', 'maxUses', 'usedCount', 'revoked'])
+          && d.keys().hasOnly(['code', 'label', 'createdBy', 'createdAt', 'maxUses', 'usedCount', 'revoked'])
+          && d.code == code
+          && d.label is string && d.label.size() >= 1 && d.label.size() <= 80
+          && d.createdBy == uid()
+          && d.createdAt == request.time
+          && d.maxUses is int && d.maxUses >= 1 && d.maxUses <= 100
+          && d.usedCount == 0
+          && d.revoked == false;
+      }
+
+      function isRevocation() {
+        return changedKeys().hasOnly(['revoked']) && incoming().revoked == true;
+      }
+
+      function isRedemptionIncrement(code) {
+        return changedKeys().hasOnly(['usedCount'])
+          && existing().revoked == false
+          && existing().usedCount < existing().maxUses
+          && incoming().usedCount == existing().usedCount + 1
+          && !exists(redemptionPath(mapId, uid()))
+          && getAfter(redemptionPath(mapId, uid())).data.inviteCode == code;
+      }
+
+      match /invites/{inviteCode} {
+        // The invite code is the secret: anyone holding it may read that single invite.
+        allow get: if signedIn();
+        allow list: if canManageInvites(mapId);
+        allow create: if canManageInvites(mapId) && validNewInvite(inviteCode);
+        allow update: if signedIn() && ((canManageInvites(mapId) && isRevocation()) || isRedemptionIncrement(inviteCode));
+        allow delete: if false;
+      }
+
+      // ---------- redemptions ----------
+      function validRedemption() {
+        let d = incoming();
+        let before = get(invitePath(mapId, d.inviteCode)).data;
+        let after = getAfter(invitePath(mapId, d.inviteCode)).data;
+        return d.keys().hasOnly(['inviteCode', 'redeemedAt'])
+          && d.inviteCode is string
+          && d.redeemedAt == request.time
+          && before.revoked == false
+          && before.usedCount < before.maxUses
+          && after.usedCount == before.usedCount + 1
+          && uid() in getAfter(mapPath(mapId)).data.verifierUids;
+      }
+
+      match /redemptions/{userId} {
+        allow get: if signedIn() && (uid() == userId || isVerifier(mapId));
+        allow list: if isVerifier(mapId);
+        allow create: if signedIn() && uid() == userId && validRedemption();
+        allow update, delete: if false;
+      }
     }
   }
 }

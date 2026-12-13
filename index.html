@@ -2,33 +2,61 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <link rel="stylesheet" href="src/style.css">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+        <meta name="description" content="MapSpot: after the headlines. Community reporting and verification of unexploded ordnance, landmines and explosive hazards." />
+        <meta name="theme-color" content="#1673ff" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="MapSpot" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <link rel="icon" type="image/png" href="/favicon.png" />
+        <link rel="apple-touch-icon" href="/favicon.png" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="stylesheet" href="/src/style.css" />
         <title>MapSpot</title>
     </head>
     <body>
-        <nav class="navbar">
-            <div id="icon_cont"></div>
+        <nav class="navbar" id="navbarTop">
+            <a href="#yourMaps" id="icon_cont" role="img" aria-label="MapSpot"></a>
 
-            <div id="loginButton" class="navButton signedout">Login with Google</div>
-            <div id="signoutButton" class="navButton loggedin">Sign Out</div>
+            <button id="loginButton" class="navButton signedout" type="button" data-action="login">Login with Google</button>
+            <button id="signoutButton" class="navButton loggedin" type="button">Sign Out</button>
         </nav>
 
-        <section id="home" class="mainStuff"></section>
-
-        <section id="yourMaps" class="mainStuff">
-            <main>
-                <div id="mainMap"></div>
-                <div id="mapList"></div>
+        <!-- ============ Landing (signed out) ============ -->
+        <section id="home" class="mainStuff">
+            <main class="panel">
+                <header class="panelHead">
+                    <span class="eyebrow">After the headlines</span>
+                    <h2>MapSpot</h2>
+                    <p class="lede">Conflicts end; the explosives they leave behind don't. MapSpot lets communities report suspected unexploded ordnance, landmines and other explosive hazards on a shared map, and lets trusted verifiers confirm or clear them.</p>
+                </header>
+                <div class="card">
+                    <p class="safetyInline"><strong>Never approach, touch or move suspected munitions.</strong> Keep your distance, warn others and contact local authorities or a mine-action organisation.</p>
+                    <button class="primaryButton" type="button" data-action="login">Sign in with Google to start</button>
+                </div>
             </main>
         </section>
 
+        <!-- ============ Your maps ============ -->
+        <section id="yourMaps" class="mainStuff">
+            <main class="panel wide">
+                <header class="panelHead">
+                    <span class="eyebrow">Your maps</span>
+                    <h2>Your hazard maps.</h2>
+                    <p class="lede">Maps you created or joined. Tap one to open it.</p>
+                </header>
+                <div id="mapList" class="mapList"></div>
+            </main>
+        </section>
+
+        <!-- ============ Join ============ -->
         <section id="joinMap" class="mainStuff">
             <main class="panel">
                 <header class="panelHead">
                     <span class="eyebrow">Join a map</span>
                     <h2>Got a code?<br />Hop in.</h2>
-                    <p class="lede">Ask the map's owner for its 8-character code.</p>
+                    <p class="lede">Ask the map's creator for its 8-character code.</p>
                 </header>
 
                 <form id="joinForm" class="card" autocomplete="off">
@@ -38,78 +66,150 @@
                                placeholder="ABCD1234" spellcheck="false" autocapitalize="characters" required />
                     </div>
 
-                    <div class="field">
-                        <label for="passwordInput">Password <span class="hint">(if the map has one)</span></label>
-                        <input id="passwordInput" type="password" placeholder="Leave blank if none" />
-                    </div>
-
                     <button id="joinMapButton" class="primaryButton" type="submit">Join the map <span aria-hidden="true">→</span></button>
                     <p id="mapExistence" class="formMessage" role="alert" aria-live="polite"></p>
                 </form>
+
+                <details class="card inviteCard">
+                    <summary>Have a Verifier Invite Code?</summary>
+                    <form id="inviteForm" autocomplete="off" class="sheetForm">
+                        <p class="hint">Verifiers can confirm or clear hazard reports. Paste the invite link a verifier sent you, or enter the map code and invite code.</p>
+                        <div class="field">
+                            <label for="inviteInput">Invite link or code</label>
+                            <input id="inviteInput" type="text" spellcheck="false" autocapitalize="off" placeholder="https://…?mapId=…&invite=… or 7kQm2RfXa9Pt" required />
+                        </div>
+                        <div class="field">
+                            <label for="inviteMapInput">Map code <span class="hint">(filled in from links)</span></label>
+                            <input id="inviteMapInput" type="text" maxlength="8" spellcheck="false" autocapitalize="characters" placeholder="ABCD1234" />
+                        </div>
+                        <button id="redeemInviteButton" class="primaryButton" type="submit">Redeem invite</button>
+                        <p id="inviteMessage" class="formMessage" role="alert" aria-live="polite"></p>
+                    </form>
+                </details>
             </main>
         </section>
 
+        <!-- ============ Create ============ -->
         <section id="createMap" class="mainStuff">
             <main class="panel">
                 <header class="panelHead">
                     <span class="eyebrow">Create a map</span>
                     <h2>Start a new spot.</h2>
-                    <p class="lede">Name it, pin it, share the code.</p>
+                    <p class="lede">Name it, choose where it opens, share the code.</p>
                 </header>
 
-                <div class="card">
+                <form id="createForm" class="card" autocomplete="off" novalidate>
                     <div class="field">
-                        <label for="map_name"><span class="step">1</span> Name</label>
-                        <input type="text" id="map_name" placeholder="DKI Jakarta" />
+                        <label for="map_title"><span class="step">1</span> Title</label>
+                        <input type="text" id="map_title" maxlength="120" placeholder="Kampong Cham farmland survey" required />
                     </div>
 
                     <div class="field">
-                        <label><span class="step">2</span> Location</label>
+                        <label for="map_description"><span class="step">2</span> Description</label>
+                        <textarea id="map_description" rows="3" maxlength="2000" placeholder="Who this map is for and what area it covers."></textarea>
+                    </div>
+
+                    <div class="field">
+                        <label for="map_region"><span class="step">3</span> Region <span class="hint">(optional)</span></label>
+                        <input type="text" id="map_region" maxlength="120" placeholder="e.g. Kampong Cham, Cambodia" />
+                    </div>
+
+                    <div class="field">
+                        <label><span class="step">4</span> Where the map opens</label>
                         <div id="search-container"></div>
-                        <div id="map"></div>
-                        <div class="coords">
-                            <span class="coordsLabel">Pinned at</span>
-                            <span id="lat-lng">None</span>
+                        <div id="map" role="application" aria-label="Location picker map"></div>
+                        <button id="useMyLocation" class="secondaryButton" type="button">◎ Use My Current Location</button>
+                        <div class="coordGrid">
+                            <div class="field">
+                                <label for="lat_input" class="subLabel">Latitude</label>
+                                <input id="lat_input" type="number" step="any" min="-90" max="90" inputmode="decimal" />
+                            </div>
+                            <div class="field">
+                                <label for="lng_input" class="subLabel">Longitude</label>
+                                <input id="lng_input" type="number" step="any" min="-180" max="180" inputmode="decimal" />
+                            </div>
+                            <div class="field zoomField">
+                                <span class="subLabel">Zoom</span>
+                                <output id="zoom_display" for="map">13</output>
+                            </div>
                         </div>
-                        <p class="hint">Search, click the map, or drag the pin.</p>
+                        <p id="pickerStatus" class="hint">Search, click the map, drag the pin or type coordinates. The current zoom is saved too.</p>
                     </div>
 
                     <div class="field">
-                        <label for="map_password"><span class="step">3</span> Password</label>
-                        <input id="map_password" type="text" placeholder="Choose a password" />
-                        <label class="toggle" for="using_password">
-                            <input id="using_password" type="checkbox" />
-                            <span class="toggleTrack"><span class="toggleThumb"></span></span>
-                            <span>I'm not using a password</span>
-                        </label>
+                        <label for="alert_radius"><span class="step">5</span> Default alert radius <span class="hint">(metres)</span></label>
+                        <input id="alert_radius" type="number" min="10" max="5000" step="10" value="250" inputmode="numeric" />
+                        <p class="hint">Used for proximity alerts when a report has no danger radius of its own.</p>
                     </div>
 
-                    <button id="createMapButton" class="primaryButton" type="button">Create map <span aria-hidden="true">+</span></button>
+                    <button id="createMapButton" class="primaryButton" type="submit">Create map <span aria-hidden="true">+</span></button>
                     <p id="createMessage" class="formMessage" role="alert" aria-live="polite"></p>
-
-                    <div id="codeResult" class="codeResult" hidden>
-                        <span class="eyebrow">Your map code</span>
-                        <h1 id="code_display" style="user-select: text"></h1>
-                        <div class="resultActions">
-                            <button id="copyCodeButton" class="secondaryButton" type="button">Copy code</button>
-                            <a id="goToMaps" class="secondaryButton" href="#yourMaps">Go to your maps</a>
-                        </div>
-                    </div>
-                </div>
+                </form>
             </main>
         </section>
 
+        <!-- ============ Active map ============ -->
+        <section id="activeMap" class="mainStuff" aria-label="Active map">
+            <header class="mapHeader">
+                <a href="#yourMaps" class="iconButton" aria-label="Back to your maps">←</a>
+                <div class="mapHeaderText">
+                    <h2 id="mapTitle">Loading map…</h2>
+                    <p id="mapSubtitle"></p>
+                </div>
+                <span id="mapRole" class="badge"></span>
+                <button id="mapCodeChip" class="codeChip" type="button" title="Copy map code"></button>
+            </header>
+
+            <div class="safetyBanner" role="note">
+                <strong>⚠ Never approach or touch suspected munitions.</strong>
+                <span>Keep your distance, warn others, and contact local authorities or a mine-action organisation.</span>
+            </div>
+
+            <div id="joinPrompt" class="joinPrompt" hidden>
+                <span>You're viewing this map but haven't joined it.</span>
+                <button id="joinThisMap" class="secondaryButton small" type="button">Join map</button>
+            </div>
+
+            <div class="mapStage">
+                <div id="activeMapCanvas"></div>
+                <p id="mapStageMessage" class="stageMessage" hidden></p>
+                <div id="reportModeHint" class="modeHint" hidden>
+                    <span>Tap the map where the hazard is.</span>
+                    <button id="cancelReportMode" type="button">Cancel</button>
+                </div>
+                <div id="reportCounts" class="legend" aria-label="Report counts"></div>
+            </div>
+
+            <div class="mapToolbar" role="toolbar" aria-label="Map tools">
+                <button id="reportModeToggle" class="toolButton report" type="button" aria-pressed="false">Report Hazard</button>
+                <button id="proximityToggle" class="toolButton prox" type="button" aria-pressed="false" aria-describedby="alertHelp">Proximity Alerts: OFF</button>
+                <button id="reportAtGps" class="toolButton" type="button">◎ Report at My GPS Location</button>
+                <label class="toolButton checkTool"><input id="showCleared" type="checkbox" checked /> Show cleared</label>
+                <button id="verifierToolsButton" class="toolButton verifier" type="button" hidden>Verifier Tools</button>
+                <button id="haveInviteButton" class="toolButton ghost" type="button" hidden>Have a Verifier Invite Code?</button>
+            </div>
+            <p id="alertHelp" class="alertHelp">Alerts notify you while MapSpot is open if you enter a reported hazard radius. No background tracking occurs when the app is closed.</p>
+
+            <aside id="sheet" class="sheet" role="dialog" aria-labelledby="sheetTitle" hidden>
+                <div class="sheetGrip" aria-hidden="true"></div>
+                <header class="sheetHead">
+                    <h3 id="sheetTitle"></h3>
+                    <button id="sheetClose" class="iconButton" type="button" aria-label="Close">×</button>
+                </header>
+                <div id="sheetBody" class="sheetBody"></div>
+            </aside>
+        </section>
+
         <div class="loggedin">
-        <nav class="navbar" id="navbarBottom">
-            <a href="#yourMaps"><div class="navButton">Your Maps</div></a>
-            <a href="#joinMap"><div class="navButton">Join Map</div></a>
-            <a href="#createMap"><div class="navButton">Create Map</div></a>
-        </nav>
+            <nav class="navbar" id="navbarBottom" aria-label="Main">
+                <a href="#yourMaps"><span class="navButton">Your Maps</span></a>
+                <a href="#joinMap"><span class="navButton">Join Map</span></a>
+                <a href="#createMap"><span class="navButton">Create Map</span></a>
+            </nav>
         </div>
 
-        <script type="module" src="/src/your_maps.js"></script>
-        <script type="module" src="/src/join_map.js"></script>
-        <script type="module" src="/src/create_map.js"></script>
+        <div id="toastStack" class="toastStack" aria-live="assertive"></div>
+
         <script type="module" src="/src/main.js"></script>
     </body>
 </html>
