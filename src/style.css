@@ -779,6 +779,17 @@ body.reportMode #activeMapCanvas { outline: 4px solid var(--tangerine); outline-
 .inviteMain .mono { color: var(--cobalt); font-weight: 700; user-select: text; overflow-wrap: anywhere; }
 .inviteActions { display: flex; gap: 6px; flex-wrap: wrap; }
 
+.dangerZone {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border: 2px dashed var(--crimson);
+    border-radius: 14px;
+}
+.dangerZone h4 { margin: 0; color: var(--crimson); }
+.dangerZone .primaryButton:disabled { cursor: not-allowed; }
+
 /* ---------- Toasts ---------- */
 .toastStack {
     position: fixed;

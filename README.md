@@ -12,6 +12,7 @@ Live: <https://blind-spot-33a21.firebaseapp.com> (installable as a PWA). Icon ma
 - **Reporting**: an explicit *Report Hazard* mode (so panning never creates reports by accident) or *Report at My GPS Location*, with hazard type, danger radius and description.
 - **Real-time markers**: amber dashed radius for unverified reports, solid crimson for verified hazards, muted slate for cleared ones (hideable).
 - **Invite-only verifiers**: the creator (and any verifier) generates single- or multi-use invite links (`?mapId=<id>&invite=<code>`); redeeming one grants verifier clearance in a single Firestore transaction. Only verifiers can verify, clear or delete reports, enforced in `firestore.rules`.
+- **Map management**: members can leave a map; the creator can delete it (with all reports and invites) and remove verifiers.
 - **Opt-in proximity alerts**: while the app is open, alerts you (system notification plus in-app banner) when you enter a report's danger radius. Off by default; GPS stops when the page is hidden or closed.
 - **Offline-tolerant**: Firestore's persistent cache keeps maps readable and queues reports while you're offline; the service worker caches the app shell.
 
@@ -44,5 +45,5 @@ firebase deploy --only firestore:rules,firestore:indexes,hosting
 | `maps/{mapId}` | `title, description, regionLabel?, initialCenter (GeoPoint), initialZoom, defaultAlertRadiusMeters, createdBy, createdAt, verifierUids[], memberUids[]` |
 | `maps/{mapId}/reports/{id}` | `location (GeoPoint), hazardType, description, dangerRadiusMeters, status, reportedBy, reportedAt, verifiedBy, verifiedAt, verifierNote` |
 | `maps/{mapId}/invites/{code}` | `code, label, createdBy, createdAt, maxUses, usedCount, revoked` |
-| `maps/{mapId}/redemptions/{uid}` | `inviteCode, redeemedAt`: one per redeemed invite; lets the rules tie the `usedCount` increment to the `verifierUids` change |
+| `maps/{mapId}/redemptions/{uid}` | `inviteCode, redeemedAt, name?`: one per redeemed invite; lets the rules tie the `usedCount` increment to the `verifierUids` change |
 | `users/{uid}` | `name, updatedAt` (owner-only) |

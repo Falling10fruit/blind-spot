@@ -1,5 +1,6 @@
 import {
-  addDoc, arrayUnion, collection, deleteDoc, doc, GeoPoint, onSnapshot, orderBy, query, serverTimestamp, updateDoc,
+  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, GeoPoint, getDocs, onSnapshot, orderBy, query,
+  serverTimestamp, updateDoc, writeBatch,
 } from "firebase/firestore";
 import { db } from "./firebase.js";
 import { importLibrary, MAP_ID, latLngOf } from "./gmaps.js";
@@ -26,6 +27,7 @@ const els = {
   proxToggle: $("proximityToggle"),
   verifierBtn: $("verifierToolsButton"),
   inviteBtn: $("haveInviteButton"),
+  optionsBtn: $("mapOptionsButton"),
   modeHint: $("reportModeHint"),
   cancelMode: $("cancelReportMode"),
   sheet: $("sheet"),
@@ -109,6 +111,8 @@ export async function openMapView(mapId, user) {
     openReportId: null,
     disposed: false,
     wasVerifier: null,
+    sheetKind: null,
+    refreshVerifiers: null,
   });
 
   els.title.textContent = "Loading map…";
@@ -165,7 +169,7 @@ function onMapDoc(v, snap) {
   if (v.disposed) return;
   if (!snap.exists()) {
     els.title.textContent = "Map not found";
-    stageMessage("This map doesn't exist. Check the code and try again.");
+    stageMessage("This map doesn't exist or was deleted. Check the code and try again.");
     return;
   }
   const first = !v.data;
@@ -180,6 +184,7 @@ function onMapDoc(v, snap) {
   }
   renderHeader(v);
   applyRole(v);
+  v.refreshVerifiers?.();
 }
 
 function renderHeader(v) {
@@ -196,6 +201,7 @@ function applyRole(v) {
   els.verifierBtn.hidden = !verifier;
   els.inviteBtn.hidden = verifier;
   els.joinPrompt.hidden = isMember(v);
+  if (!verifier && v.sheetKind === "verifierTools") closeSheet();
   if (v.wasVerifier !== null && v.wasVerifier !== verifier && v.openReportId) openReportSheet(v, v.openReportId);
   v.wasVerifier = verifier;
 }
@@ -338,7 +344,11 @@ function closeSheet() {
   }
   els.sheet.classList.remove("open");
   els.sheet.hidden = true;
-  if (view) view.openReportId = null;
+  if (view) {
+    view.openReportId = null;
+    view.sheetKind = null;
+    view.refreshVerifiers = null;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -625,6 +635,9 @@ async function reportAtGps(v) {
 // ---------------------------------------------------------------------------------------------
 function openVerifierTools(v) {
   let unsub = null;
+  let unsubRedemptions = null;
+  let redemptions = new Map();
+  const inviteLabels = new Map();
   const body = openSheet(
     "Verifier Tools",
     `<form id="inviteCreateForm" class="sheetForm">
@@ -646,8 +659,66 @@ function openVerifierTools(v) {
        <p class="formMessage" id="inviteCreateMsg" role="alert"></p>
      </form>
      <h4 class="sheetSub">Invites</h4>
-     <div id="inviteList" class="inviteList"><p class="hint">Loading…</p></div>`,
-    () => unsub?.()
+     <div id="inviteList" class="inviteList"><p class="hint">Loading…</p></div>
+     <h4 class="sheetSub">Verifiers</h4>
+     <p class="hint">${v.data.createdBy === v.uid ? "Removing someone takes away their verifier access; they stay a member of the map. If the invite they used still has uses left, revoke it too." : "Only the map creator can remove verifiers."}</p>
+     <div id="verifierList" class="inviteList"><p class="hint">Loading…</p></div>`,
+    () => {
+      unsub?.();
+      unsubRedemptions?.();
+    }
+  );
+  v.sheetKind = "verifierTools";
+
+  const verifierList = body.querySelector("#verifierList");
+  const renderVerifiers = () => {
+    if (!v.data) return;
+    const creator = v.data.createdBy;
+    const amCreator = v.uid === creator;
+    const uids = [...(v.data.verifierUids || [])].sort((a, b) => (a === creator ? -1 : b === creator ? 1 : 0));
+    verifierList.replaceChildren(
+      ...uids.map((uid) => {
+        const r = redemptions.get(uid);
+        const name = uid === creator ? "Map creator" : r?.name || "Verifier";
+        const via = r
+          ? `Joined via “${inviteLabels.get(r.inviteCode) || r.inviteCode}” · ${timeAgo(r.redeemedAt)}`
+          : uid === creator ? "Created this map" : "Verifier";
+        const el = document.createElement("div");
+        el.className = "inviteItem";
+        el.innerHTML = `
+          <div class="inviteMain">
+            <strong>${esc(name)}${uid === v.uid ? " (you)" : ""}</strong>
+            <span class="hint">${esc(via)}</span>
+          </div>
+          ${amCreator && uid !== creator ? `<div class="inviteActions"><button type="button" class="secondaryButton small dangerText">Remove</button></div>` : ""}`;
+        el.querySelector("button")?.addEventListener("click", async (e) => {
+          const btn = e.currentTarget;
+          if (!window.confirm(`Remove ${name}'s verifier access on this map?`)) return;
+          btn.disabled = true;
+          try {
+            await removeVerifier(v, uid);
+            toast(`${name} is no longer a verifier.`, { kind: "ok" });
+          } catch (err) {
+            console.error(err);
+            toast("Couldn't remove that verifier.", { kind: "error" });
+            btn.disabled = false;
+          }
+        });
+        return el;
+      })
+    );
+  };
+  v.refreshVerifiers = renderVerifiers;
+  unsubRedemptions = onSnapshot(
+    collection(db, "maps", v.mapId, "redemptions"),
+    (snap) => {
+      redemptions = new Map(snap.docs.map((d) => [d.id, d.data()]));
+      renderVerifiers();
+    },
+    (err) => {
+      console.error(err);
+      renderVerifiers();
+    }
   );
 
   const form = body.querySelector("#inviteCreateForm");
@@ -684,6 +755,8 @@ function openVerifierTools(v) {
   unsub = onSnapshot(
     query(collection(db, "maps", v.mapId, "invites"), orderBy("createdAt", "desc")),
     (snap) => {
+      snap.docs.forEach((d) => inviteLabels.set(d.id, d.data().label));
+      renderVerifiers();
       if (snap.empty) {
         list.innerHTML = `<p class="hint">No invites yet.</p>`;
         return;
@@ -738,6 +811,138 @@ function inviteItem(v, code, inv) {
     }
   });
   return el;
+}
+
+async function removeVerifier(v, uid) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, "maps", v.mapId), { verifierUids: arrayRemove(uid) });
+  // Deleting their redemption lets the creator re-invite them later.
+  batch.delete(doc(db, "maps", v.mapId, "redemptions", uid));
+  await batch.commit();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Map options: share, leave, delete
+// ---------------------------------------------------------------------------------------------
+function openMapOptions(v) {
+  if (!v.data) return;
+  const creator = v.data.createdBy === v.uid;
+  const verifier = isVerifier(v);
+  const shareUrl = `${window.location.origin}/#map/${v.mapId}`;
+  const body = openSheet(
+    "Map Options",
+    `<div class="sheetForm">
+       <div class="field">
+         <span class="coordsLabel">Map code</span>
+         <div class="resultActions">
+           <button type="button" class="secondaryButton" id="optCopyCode">Copy code <span class="mono">${esc(v.mapId)}</span></button>
+           ${navigator.share ? `<button type="button" class="secondaryButton" id="optShare">Share link</button>` : ""}
+         </div>
+         <p class="hint">Anyone with the code can view and join this map, so only share it with people you trust.</p>
+       </div>
+       ${
+         !creator && isMember(v)
+           ? `<div class="dangerZone">
+                <h4>Leave map</h4>
+                <p class="hint">It will disappear from Your Maps${verifier ? " and you'll lose verifier access" : ""}. You can rejoin with the code${verifier ? ", but you'd need a new invite to verify again" : ""}.</p>
+                <button type="button" class="secondaryButton dangerText" id="optLeave">Leave map</button>
+                <p class="formMessage" id="optLeaveMsg" role="alert"></p>
+              </div>`
+           : ""
+       }
+       ${
+         creator
+           ? `<div class="dangerZone">
+                <h4>Delete map</h4>
+                <p class="hint">Permanently deletes this map, its ${v.reports.size} report${v.reports.size === 1 ? "" : "s"} and all invites, for everyone. This can't be undone.</p>
+                <div class="field">
+                  <label for="optDeleteConfirm">Type <span class="mono">${esc(v.mapId)}</span> to confirm</label>
+                  <input id="optDeleteConfirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+                </div>
+                <button type="button" class="primaryButton danger" id="optDelete" disabled>Delete map for everyone</button>
+                <p class="formMessage" id="optDeleteMsg" role="alert"></p>
+              </div>`
+           : ""
+       }
+     </div>`
+  );
+
+  body.querySelector("#optCopyCode").onclick = async () =>
+    toast((await copyText(v.mapId)) ? "Map code copied." : `Map code: ${v.mapId}`);
+  const share = body.querySelector("#optShare");
+  if (share) share.onclick = () => navigator.share({ title: v.data.title, text: `Join “${v.data.title}” on MapSpot with code ${v.mapId}`, url: shareUrl }).catch(() => {});
+
+  const leave = body.querySelector("#optLeave");
+  if (leave) {
+    leave.onclick = async () => {
+      if (!window.confirm(`Leave “${v.data.title}”?`)) return;
+      const msg = body.querySelector("#optLeaveMsg");
+      leave.disabled = true;
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, "maps", v.mapId), { memberUids: arrayRemove(v.uid), verifierUids: arrayRemove(v.uid) });
+        if (verifier) batch.delete(doc(db, "maps", v.mapId, "redemptions", v.uid));
+        await batch.commit();
+        const title = v.data.title;
+        closeSheet();
+        window.location.hash = "#yourMaps";
+        toast(`You left “${title}”.`, { kind: "ok" });
+      } catch (err) {
+        console.error(err);
+        msg.textContent = err.code === "unavailable" ? "You're offline. Leaving needs a connection." : "Couldn't leave the map. Try again.";
+        msg.className = "formMessage error";
+        leave.disabled = false;
+      }
+    };
+  }
+
+  const del = body.querySelector("#optDelete");
+  if (del) {
+    const confirmInput = body.querySelector("#optDeleteConfirm");
+    const msg = body.querySelector("#optDeleteMsg");
+    confirmInput.oninput = () => {
+      confirmInput.value = confirmInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      del.disabled = confirmInput.value !== v.mapId;
+    };
+    del.onclick = async () => {
+      if (confirmInput.value !== v.mapId) return;
+      del.disabled = true;
+      confirmInput.disabled = true;
+      const title = v.data.title;
+      try {
+        await deleteMapCascade(v.mapId, (text) => {
+          msg.textContent = text;
+          msg.className = "formMessage";
+        });
+        closeSheet();
+        window.location.hash = "#yourMaps";
+        toast(`Deleted “${title}”.`, { kind: "ok" });
+      } catch (err) {
+        console.error(err);
+        msg.textContent = err.code === "unavailable"
+          ? "You're offline. Deleting needs a connection."
+          : "Deletion stopped partway. The map still exists. Try again to finish.";
+        msg.className = "formMessage error";
+        del.disabled = false;
+        confirmInput.disabled = false;
+      }
+    };
+  }
+}
+
+// Firestore doesn't cascade: delete subcollections first (rules need the map doc to still exist), then the map.
+async function deleteMapCascade(mapId, progress = () => {}) {
+  for (const sub of ["reports", "invites", "redemptions"]) {
+    progress(`Deleting ${sub}…`);
+    const snap = await getDocs(collection(db, "maps", mapId, sub));
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const batch = writeBatch(db);
+      snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+  }
+  progress("Deleting map…");
+  await deleteDoc(doc(db, "maps", mapId));
 }
 
 function openRedeemSheet(v) {
@@ -989,6 +1194,7 @@ els.showCleared.addEventListener("change", () => view?.reports.forEach((e) => pa
 els.proxToggle.addEventListener("click", () => (prox.on ? stopProximity() : startProximity()));
 els.verifierBtn.addEventListener("click", () => view && isVerifier(view) && openVerifierTools(view));
 els.inviteBtn.addEventListener("click", () => view && openRedeemSheet(view));
+els.optionsBtn.addEventListener("click", () => view?.data && openMapOptions(view));
 els.sheetClose.addEventListener("click", closeSheet);
 els.codeChip.addEventListener("click", async () => {
   if (!view) return;

@@ -1,5 +1,5 @@
 import { arrayUnion, doc, runTransaction, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
-import { db } from "./firebase.js";
+import { auth, db } from "./firebase.js";
 import { randomToken } from "./ui.js";
 
 // URL-safe, no look-alike characters (0/O, 1/l/I).
@@ -81,7 +81,8 @@ export async function redeemInvite(mapId, code, uid) {
     if (redemptionSnap.exists()) throw new InviteError("You've already redeemed an invite for this map.");
 
     tx.update(inviteRef, { usedCount: invite.usedCount + 1 });
-    tx.set(redemptionRef, { inviteCode: code, redeemedAt: serverTimestamp() });
+    const name = (auth.currentUser?.displayName || "").slice(0, 100);
+    tx.set(redemptionRef, { inviteCode: code, redeemedAt: serverTimestamp(), ...(name ? { name } : {}) });
     tx.update(mapRef, { verifierUids: arrayUnion(uid), memberUids: arrayUnion(uid) });
     return { status: "redeemed", title: map.title };
   });

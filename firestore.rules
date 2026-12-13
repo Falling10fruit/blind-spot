@@ -79,6 +79,23 @@ service cloud.firestore {
     }
 
     // A signed-in user adds themself to memberUids and nothing else.
+    // A non-creator removes themself from memberUids and verifierUids (leaving the map).
+    function isLeave() {
+      return uid() != existing().createdBy
+        && changedKeys().hasOnly(['memberUids', 'verifierUids'])
+        && incoming().memberUids.toSet() == existing().memberUids.toSet().difference([uid()].toSet())
+        && incoming().verifierUids.toSet() == existing().verifierUids.toSet().difference([uid()].toSet());
+    }
+
+    // The creator revokes another user's verifier access (never their own).
+    function isVerifierRemoval() {
+      return uid() == existing().createdBy
+        && changedKeys().hasOnly(['verifierUids'])
+        && existing().createdBy in incoming().verifierUids
+        && existing().verifierUids.toSet().hasAll(incoming().verifierUids)
+        && incoming().verifierUids.size() < existing().verifierUids.size();
+    }
+
     function isJoin() {
       return changedKeys().hasOnly(['memberUids'])
         && addsOnlySelf(existing().memberUids, incoming().memberUids);
@@ -103,8 +120,9 @@ service cloud.firestore {
       // (queries must filter with where('memberUids', 'array-contains', uid)).
       allow list: if signedIn() && uid() in resource.data.memberUids;
       allow create: if signedIn() && validNewMap(mapId);
-      allow update: if signedIn() && (isJoin() || isInviteRedemption(mapId));
-      allow delete: if false;
+      allow update: if signedIn() && (isJoin() || isLeave() || isVerifierRemoval() || isInviteRedemption(mapId));
+      // Only the creator can delete a map. The client deletes reports, invites and redemptions first.
+      allow delete: if signedIn() && uid() == existing().createdBy;
 
       // ---------- reports ----------
       function validNewReport() {
@@ -177,7 +195,7 @@ service cloud.firestore {
         allow list: if canManageInvites(mapId);
         allow create: if canManageInvites(mapId) && validNewInvite(inviteCode);
         allow update: if signedIn() && ((canManageInvites(mapId) && isRevocation()) || isRedemptionIncrement(inviteCode));
-        allow delete: if false;
+        allow delete: if canManageInvites(mapId);
       }
 
       // ---------- redemptions ----------
@@ -185,7 +203,8 @@ service cloud.firestore {
         let d = incoming();
         let before = get(invitePath(mapId, d.inviteCode)).data;
         let after = getAfter(invitePath(mapId, d.inviteCode)).data;
-        return d.keys().hasOnly(['inviteCode', 'redeemedAt'])
+        return d.keys().hasOnly(['inviteCode', 'redeemedAt', 'name'])
+          && isNullableString(d.get('name', null), 100)
           && d.inviteCode is string
           && d.redeemedAt == request.time
           && before.revoked == false
@@ -198,7 +217,10 @@ service cloud.firestore {
         allow get: if signedIn() && (uid() == userId || isVerifier(mapId));
         allow list: if isVerifier(mapId);
         allow create: if signedIn() && uid() == userId && validRedemption();
-        allow update, delete: if false;
+        allow update: if false;
+        // Removed when a verifier leaves (self) or is removed / the map is deleted (creator),
+        // so the person can be re-invited later.
+        allow delete: if signedIn() && (uid() == userId || uid() == get(mapPath(mapId)).data.createdBy);
       }
     }
   }
